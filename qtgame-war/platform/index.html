@@ -41,6 +41,10 @@ h1{font-size:clamp(23px,6vw,36px);line-height:1.25;margin:11px 0 4px;font-weight
 @media(max-width:900px){.grid{grid-template-columns:1fr}}
 .col{min-width:0}
 .panel{background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);margin-bottom:13px;overflow:hidden}
+/* 作战目标可折叠：桌面/移动端一致，供渐进披露按引导阶段展开 */
+#objPanel .panel-t{cursor:pointer}
+#objPanel.collapsed .panel-b{display:none}
+#objPanel.collapsed .panel-t::after{content:'▾ 展开';color:var(--ink3);font-size:11px;font-weight:600}
 .panel-t{font-size:14px;font-weight:800;padding:11px 14px;border-bottom:1px solid var(--line);
   display:flex;justify-content:space-between;align-items:center;gap:8px}
 .panel-t span{color:var(--ink3);font-size:11.5px;font-weight:600}
@@ -98,13 +102,6 @@ h1{font-size:clamp(23px,6vw,36px);line-height:1.25;margin:11px 0 4px;font-weight
 
 /* 选中卡片：纯数据展示 */
 .selcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
-.tutline{margin:7px 0 0;padding:9px 12px;border:1.5px solid #e3c79c;border-radius:12px;
-  background:linear-gradient(180deg,#fbf3e2,#f6ead4);color:#6b5636;font-size:12.5px;font-weight:700;
-  line-height:1.5;display:flex;gap:9px;align-items:flex-start}
-.tutline[hidden]{display:none}
-.tutline .tutno{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:var(--gold);color:#fff;
-  font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
-.tutline em{font-style:normal;color:var(--red);font-weight:800}
 .selcard.empty{color:var(--ink3);font-size:13px;text-align:center;padding:15px;line-height:1.7}
 .selcard.empty b{color:var(--red)}
 .selhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -130,6 +127,8 @@ h1{font-size:clamp(23px,6vw,36px);line-height:1.25;margin:11px 0 4px;font-weight
 .obj:last-child{border-bottom:0}
 .obj .box{flex:0 0 auto;width:19px;height:19px;border:2px solid #c9bda6;border-radius:5px;margin-top:2px;
   display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff}
+.obj.now{background:#fff6e0;border-color:var(--gold);border-left:4px solid var(--gold)}
+.obj.now .box{background:var(--gold);color:#fff;border-color:var(--gold)}
 .obj.lost{opacity:.62}
 .obj.lost .box{border-color:#b5462f;color:#b5462f;font-weight:800}
 .obj.done .box{background:var(--green);border-color:var(--green)}
@@ -197,10 +196,6 @@ footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-si
    box-shadow:0 -4px 18px rgba(80,70,50,.12)}
  .dock .btn{flex:1;padding:9px 3px;font-size:11.5px;white-space:nowrap}
  .dock .btn.primary{flex:1.3}
- /* 作战目标可折叠，手机上默认收起，把战报往上提 */
- #objPanel .panel-t{cursor:pointer}
- #objPanel.collapsed .panel-b{display:none}
- #objPanel.collapsed .panel-t::after{content:'▾ 展开';color:var(--ink3);font-size:11px;font-weight:600}
 }
 </style>
 </head>
@@ -228,7 +223,6 @@ footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-si
 
     <div class="boardwrap">
       <div class="boardbar"><em id="phaseTip">第1回合 · 行动阶段</em></div>
-      <div class="tutline" id="tutLine" hidden></div>
       <div class="board" id="board">
         <svg id="hexsvg" viewBox="0 0 1125.8330 1400.0000" preserveAspectRatio="none"></svg>
         <div class="llayer" id="llayer"><div class="plabel key" style="left:38.462%;top:22.143%">孟良崮</div>
@@ -332,18 +326,28 @@ footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-si
 (function(){
 "use strict";
 
+/* 种子化随机数（mulberry32）：默认真随机；?seed=N 固定种子便于回归验证与对拍。
+   战争摩擦：同一操作的结果不再可精确推算，但可复现以便测试。 */
+var _seed=(function(){var m=/[?&]seed=(\d+)/.exec(location.search);return m?(+m[1]>>>0):(Math.random()*4294967296>>>0);})();
+var _rngState=_seed;
+function rnd(){_rngState|=0;_rngState=_rngState+0x6D2B79F5|0;
+ var t=Math.imul(_rngState^_rngState>>>15,1|_rngState);
+ t=t+Math.imul(t^t>>>7,61|t)^t;
+ return ((t^t>>>14)>>>0)/4294967296;}
+
 /* ════════════════════ ① 常量与配置 ════════════════════ */
 var CONF={
   BOARD:{COLS:6,ROWS:9},
   TURN:{MAX:9,BLOCK_DEADLINE:5,REQUEST:7,AP:5,REACH_DEADLINE:3},
-  FORCE:{INIT_HP:400,HOLD_RATIO:0.5},
+  FORCE:{INIT_HP:400,HOLD_RATIO:0.5,PEAK_HP:70},
   CELL:{DUOZHUANG:{c:2,r:6},PEAK:{c:2,r:2},GUANSHANG:{c:2,r:7}},
   U:{LEAD:"u1",SPECIAL:"u2",ARTY:"u3",D18:"u4",D16:"u5",D17:"u6",
      E_PEAK:"e1",E_GUARD:"e2",E_REAR:"e3",REIN_W:"r1",REIN_E:"r2"},
   REIN:{WEST:{c:0,r:4,name:"整25师先头",tag:"25"},EAST:{c:5,r:5,name:"整83师先头",tag:"83"}},
-  DMG:{MIN:2,POWER:1.5,MULT:1.8,W_BASE:0.9,W_TURN:13,W_ATK:7,W_HP:3,W_MOD:21,
+  /* 伤害浮动：真随机（种子可复现），替代原模运算伪随机——战争摩擦不该被玩家算出定数 */
+  DMG:{MIN:2,POWER:1.5,MULT:1.8,W_BASE:0.85,W_SPREAD:0.30,
        ENEMY_MIN:1,ENEMY_ATK:1.2,ENEMY_MULT:1.2},
-  ARTY:{NORMAL:7,SALVO:21,PEAK:0.65,HILL:0.8},
+  ARTY:{NORMAL:7,SALVO:30,PEAK:0.65,HILL:0.8,RNG:3},
   RECOVER:{TOWN:5,ENEMY:8,ENEMY_NEAR:2},
   SCORE:{REACH:10,BLOCK:20,WEST:15,EAST:10,KILL:35,HOLD:10},
   SCAN_LIMIT:6
@@ -393,21 +397,21 @@ function mk(o){return Object.assign({moved:false,acted:false,art:false,rein:fals
 function initUnits(){return [
  mk({id:CONF.U.LEAD,side:"pla",type:"六纵本队",name:"六纵·本队",tag:"六纵",atk:4,def:1,mov:3,rng:1,hp:100,maxHp:100,c:1,r:8}),
  mk({id:CONF.U.SPECIAL,side:"pla",type:"特务团",name:"特务团",tag:"特",atk:6,def:2,mov:2,rng:1,hp:90,maxHp:90,c:2,r:8,slot:"p4",slotText:"15日深夜请战未批，16日凌晨4时才与炮火急袭一同解锁"}),
- mk({id:CONF.U.ARTY,side:"pla",type:"炮火急袭",name:"炮火急袭",tag:"炮",atk:CONF.ARTY.NORMAL,def:0,mov:1,rng:3,hp:60,maxHp:60,c:1,r:7,art:true,hidden:true}),
+ mk({id:CONF.U.ARTY,side:"pla",type:"炮火急袭",name:"炮火急袭",tag:"炮",atk:CONF.ARTY.NORMAL,def:0,mov:1,rng:CONF.ARTY.RNG,hp:60,maxHp:60,c:1,r:7,art:true}),
  mk({id:CONF.U.D18,side:"pla",type:"18师",name:"18师",tag:"18",atk:2,def:1,mov:3,rng:1,hp:70,maxHp:70,c:0,r:8}),
  mk({id:CONF.U.D16,side:"pla",type:"16师",name:"16师",tag:"16",atk:3,def:2,mov:3,rng:1,hp:70,maxHp:70,c:0,r:7,slot:"p2",slotText:"14日夜三师分兵后才受令守黄崖山"}),
  mk({id:CONF.U.D17,side:"pla",type:"17师",name:"17师",tag:"17",atk:3,def:2,mov:3,rng:1,hp:70,maxHp:70,c:3,r:8,slot:"p2",slotText:"14日夜三师分兵后才受令扼守东线"}),
- mk({id:CONF.U.E_PEAK,side:"kmt",type:"守军",name:"整74师·主峰守军",tag:"74",atk:4,def:3,mov:0,rng:1,hp:85,maxHp:85,c:CONF.CELL.PEAK.c,r:CONF.CELL.PEAK.r}),
+ mk({id:CONF.U.E_PEAK,side:"kmt",type:"守军",name:"整74师·主峰守军",tag:"74",atk:4,def:3,mov:0,rng:1,hp:CONF.FORCE.PEAK_HP,maxHp:CONF.FORCE.PEAK_HP,c:CONF.CELL.PEAK.c,r:CONF.CELL.PEAK.r}),
  mk({id:CONF.U.E_GUARD,side:"kmt",type:"辎重连",name:"垛庄辎重连",tag:"守",atk:2,def:1,mov:0,rng:1,hp:24,maxHp:24,c:CONF.CELL.DUOZHUANG.c,r:CONF.CELL.DUOZHUANG.r}),
  mk({id:CONF.U.E_REAR,side:"kmt",type:"后卫",name:"74师后卫",tag:"后",atk:3,def:1,mov:0,rng:1,hp:40,maxHp:40,c:3,r:4})
 ];}
 
 function reset(){
+ _rngState=_seed;  /* 每局重置到同一随机流：同 seed 同结果，便于复现与对拍 */
  G={turn:1,ap:APMAX,sel:null,over:false,units:initUnits(),log:[],
     flags:{reach:false,block:false,west:false,east:false,kill:false,request:false,westLost:false,eastLost:false},
     score:{reach:0,block:0,west:0,east:0,kill:0,hold:0},
-    artyUsed:false,artyAim:false,ghostCard:false,lockedCard:null,
-    tut:{sel:false,act:false}};
+    artyUsed:false,artyAim:false,ghostCard:false,lockedCard:null};
  log("第 1 回合开始：六纵本队先手，飞兵北上。","evt");
 }
 function reachable(u){
@@ -440,7 +444,7 @@ function award(f,pts,text){if(G.flags[f])return;G.flags[f]=true;G.score[f]=pts;l
 function checkObj(){
  var ps=pla(),g=CONF.CELL.GUANSHANG;
  if(!G.flags.reach&&G.turn<=CONF.TURN.REACH_DEADLINE&&ps.some(function(u){return u.c===g.c&&u.r===g.r;}))
-  award("reach",CONF.SCORE.REACH,"【达成】六纵进抵观上·白埠，距垛庄仅一步。+10分");
+  award("reach",CONF.SCORE.REACH,"【达成】六纵进抵观上·白埠，距垛庄仅一步。+"+CONF.SCORE.REACH+"分");
 }
 
 function tryAttack(uid,tid){
@@ -459,18 +463,18 @@ function tryAttack(uid,tid){
   plain=u.name+" 发起突击";}
  if(t.id===CONF.U.E_PEAK){
   if(!G.flags.block){dtot+=1;notes.push("退路未断+1");}
-  else{dtot-=1;notes.push("重炮弃山下−1");}
+  else{dtot=0;notes.push("封口后防御体系崩溃");}  /* 重炮弃山下、无水源：崮顶失去工事与地形防护 */
  }
- var w=d.W_BASE+((G.turn*d.W_TURN+u.atk*d.W_ATK+t.hp*d.W_HP)%d.W_MOD)/100;
+ var w=d.W_BASE+rnd()*d.W_SPREAD;
  var dmg=Math.max(d.MIN,Math.round((power*d.POWER-dtot)*d.MULT*w));
  dmg=Math.min(dmg,t.hp);t.hp-=dmg;
  log("【交火】"+plain+"命中 "+t.name+"，造成 <b>"+dmg+"</b> 点杀伤。");
- log("算式："+power.toFixed(1)+"×1.5 − 防御 "+dtot+" → "+dmg+"（"+notes.join("，")+"）","calc");
+ log("算式："+power.toFixed(1)+"×"+d.POWER+" − 防御 "+dtot+" → "+dmg+"（"+notes.join("，")+"）","calc");
  if(t.hp<=0){
   t.alive=false;
   log("【歼灭】"+t.name+" 被击溃，"+pname(t.c,t.r)+" 已控制。","evt");
   if(t.id===CONF.U.E_PEAK){
-   award("kill",CONF.SCORE.KILL,"【达成】孟良崮主峰攻克，整编第74师主力被全歼。+35分");
+   award("kill",CONF.SCORE.KILL,"【达成】孟良崮主峰攻克，整编第74师主力被全歼。+"+CONF.SCORE.KILL+"分");
    checkObj();finish(true,"16日下午，红旗插上孟良崮主峰。");return;
   }
  }
@@ -481,7 +485,6 @@ function doMove(uid,c,r){
  if(!u||u.locked||G.over||G.ap<1||u.moved)return;
  if(reachable(u).indexOf(key(c,r))<0)return;
  G.ap--;u.c=c;u.r=r;u.moved=true;
- if(G.tut)G.tut.act=true;
  log(u.name+" 机动至 <b>"+pname(c,r)+"</b>（"+TNAME[TERR[r][c]]+"，用掉 1 行动点，剩 "+G.ap+"）。");
  checkObj();
 }
@@ -497,9 +500,9 @@ function doBlock(){
   return;
  }
  var u=sel();G.ap--;u.acted=true;
- award("block",CONF.SCORE.BLOCK,"【达成】18师进抵垛庄，合围口封闭，整74师南撤退路被彻底切断。+20分");
- var e=byId(CONF.U.E_PEAK);if(e&&e.alive)e.def=Math.max(0,e.def-1);
- log("连锁效果：74师被迫丢弃美式重炮退守崮顶，主峰守军防御 −1，且不再获得援军补给。","evt");
+ award("block",CONF.SCORE.BLOCK,"【达成】18师进抵垛庄，合围口封闭，整74师南撤退路被彻底切断。+"+CONF.SCORE.BLOCK+"分");
+ var e=byId(CONF.U.E_PEAK);if(e&&e.alive)e.def=0;
+ log("连锁效果：74师丢弃重炮退守崮顶、断水断粮——主峰防御体系崩溃，不再获得援军补给，多支部队贴脸即可攻坚。","evt");
 }
 function enemyFire(){
  var d=CONF.DMG;
@@ -543,16 +546,16 @@ function enemyRegen(){
  if(!e||!e.alive||G.flags.block)return;
  var near=G.units.some(function(u){return u.alive&&u.rein&&hexDist(u,{c:pk.c,r:pk.r})<=CONF.RECOVER.ENEMY_NEAR;});
  if(near&&e.hp<e.maxHp){e.hp=Math.min(e.maxHp,e.hp+CONF.RECOVER.ENEMY);
-  log("【敌情】援军逼近、退路未断，74师获补给，主峰守军恢复 8 兵力。","evt");}
+  log("【敌情】援军逼近、退路未断，74师获补给，主峰守军恢复 "+CONF.RECOVER.ENEMY+" 兵力。","evt");}
 }
 /* 两翼判据：读援军真实位置，不读己方棋子的站桩列坐标 */
-function WINGS(){return [
+function wings(){return [
  {id:CONF.U.REIN_W,f:"west",pts:CONF.SCORE.WEST,line:"西线未越黄崖山"},
  {id:CONF.U.REIN_E,f:"east",pts:CONF.SCORE.EAST,line:"东线未合流"}];}
 function wingCheck(){
  if(G.over)return;
  var pk=CONF.CELL.PEAK;
- WINGS().forEach(function(c){
+ wings().forEach(function(c){
   if(G.flags[c.f]||G.flags[c.f+"Lost"])return;
   var r=byId(c.id);
   if(!r)return;
@@ -567,7 +570,7 @@ function wingCheck(){
  });
 }
 function wingSettle(){
- WINGS().forEach(function(c){
+ wings().forEach(function(c){
   if(G.flags[c.f]||G.flags[c.f+"Lost"])return;
   award(c.f,c.pts,"【达成】"+c.line+"。+"+c.pts+"分");
  });
@@ -584,7 +587,8 @@ function endTurn(){
  enemyFire();
  if(pla().length===0){finish(false,"六纵失去全部战斗力，北上行动中止。");return;}
  spawnRein();enemyRegen();wingCheck();
- if(G.turn===3&&!G.flags.reach)log("【时限】未能在第3回合前抵达观上·白埠，失去 +10 分。","evt");
+ if(G.turn===CONF.TURN.REACH_DEADLINE&&!G.flags.reach)
+  log("【时限】未能在第"+CONF.TURN.REACH_DEADLINE+"回合前抵达观上·白埠，失去 +"+CONF.SCORE.REACH+" 分。","evt");
  if(G.turn>=blockDeadline()&&!G.flags.block){
   log("【时限】第"+G.turn+"回合结束，垛庄封锁线仍未建成——整74师主力得以南撤。","evt");
   finish(false,"口袋未封：74师经垛庄退路脱出，孟良崮合围功亏一篑。");return;
@@ -639,23 +643,21 @@ function showGhostCard(){
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 
-var TUT3=[
- {t:"点一枚<em>朱红棋子</em>选中它——棋盘会亮出绿色可走格。",
-  g:"这一局：清掉垛庄的<em>「守」</em> → 18 师进垛庄★格点<em>「封住垛庄」</em> → 两翼留兵 → 北上打主峰<em>「74」</em>。"},
- {t:"现在点<em>绿色格</em>移动，或点带红圈的<em>蓝灰敌军</em>开火。每回合 5 点行动点：走一格 1 点、打一次 1 点。",
-  g:"这一局：清掉垛庄的<em>「守」</em> → 18 师进垛庄★格点<em>「封住垛庄」</em> → 两翼留兵 → 北上打主峰<em>「74」</em>。"},
- {t:"行动点用完就点<em>「结束回合 →」</em>——敌军会还击，援军会从两翼逼近。这条说明到回合结束就不再出现。",
-  g:"这一局：清掉垛庄的<em>「守」</em> → 18 师进垛庄★格点<em>「封住垛庄」</em> → 两翼留兵 → 北上打主峰<em>「74」</em>。"}
-];
 function showMask(id,on){document.getElementById(id).classList.toggle("show",on);}
-function renderTut(){
- var el=document.getElementById("tutLine");if(!el)return;
- if(G.turn>1||G.over){ if(!el.hidden){el.hidden=true;el.innerHTML="";} return; }
- var i=(G.tut&&G.tut.sel)?((G.tut.act)?2:1):0;
- var s=TUT3[i];
- el.hidden=false;
- el.innerHTML="<span class='tutno'>"+(i+1)+"</span><div><div>"+s.t+"</div>"+
-  "<div style='font-weight:600;color:#8a7456;margin-top:3px'>"+s.g+"</div></div>";
+/* 当前目标：单一焦点，随游戏状态自动推进；玩家永远只看"现在该做什么" */
+function currentGoal(){
+ var e1=byId(CONF.U.E_PEAK),guard=byId(CONF.U.E_GUARD);
+ if(!G.flags.reach&&G.turn<=CONF.TURN.REACH_DEADLINE)
+  return {t:"① 进抵观上·白埠",d:"第"+CONF.TURN.REACH_DEADLINE+"回合前，六纵北上到观上"};
+ if(guard&&guard.alive)
+  return {t:"② 拔掉垛庄守军",d:"垛庄的「守」最弱，先打它"};
+ if(!G.flags.block)
+  return {t:"③ 18师封住垛庄",d:"18师进垛庄★格，点「封住垛庄」——全局胜负手"};
+ if(G.turn<CONF.TURN.REQUEST)
+  return {t:"④ 挡住两翼援军",d:"结束回合推进战局，别让援军抵主峰"};
+ if(e1&&e1.alive)
+  return {t:"⑤ 总攻孟良崮主峰",d:"封口后主峰防御崩溃，多部队贴脸+炮火砸崮顶"};
+ return {t:"任务完成",d:"六纵已达成目标"};
 }
 function render(){
  syncUnlocks();
@@ -668,21 +670,12 @@ function render(){
  document.getElementById("phaseTip").textContent=G.over?"推演结束":"第"+G.turn+"回合 · 剩 "+G.ap+" 点";
  document.getElementById("scoreNow").textContent="得分 "+score()+" / 100";
 
- /* 目标 */
- var dl="≤ 第"+blockDeadline()+"回合",z=CONF.CELL.DUOZHUANG;
- var objs=[
-  {f:"reach",t:"进抵观上·白埠",d:"≤ 第3回合",p:"+10"},
-  {f:"block",t:"18师封口",d:dl+" · 必做",p:"+20"},
-  {f:"west",t:"西线未越黄崖山",d:"援军抵主峰即失守",p:"+15"},
-  {f:"east",t:"东线未合流",d:"援军抵主峰即失守",p:"+10"},
-  {f:"kill",t:"攻克孟良崮主峰，全歼74师",d:"≤ 第"+maxTurn()+"回合 · 必做",p:"+35"},
-  {f:"hold",t:"保全六纵半数以上兵力",d:"结算时",p:"+10"}
- ];
- document.getElementById("objList").innerHTML=objs.map(function(o){
-  var done=G.flags[o.f],lost=G.flags[o.f+"Lost"];
-  return "<div class='obj "+(done?"done":(lost?"lost":""))+"'><div class='box'>"+(done?"✓":(lost?"✗":""))+"</div>"+
-   "<div class='txt'>"+esc(o.t)+"</div><div><div class='dl'>"+esc(o.d)+"</div><div class='pt'>"+esc(o.p)+"</div></div></div>";
- }).join("");
+ /* 当前目标：任何时刻只呈现一件事，随状态自动推进——不看说明书也知道下一步 */
+ var z=CONF.CELL.DUOZHUANG,goal=currentGoal();
+ document.getElementById("objList").innerHTML=
+  "<div class='obj now'><div class='box'>▸</div>"+
+  "<div class='txt'>"+esc(goal.t)+"</div>"+
+  "<div><div class='dl'>"+esc(goal.d)+"</div></div></div>";
 
  /* 六边形 */
  document.getElementById("hexsvg").innerHTML=POLYS.map(function(p){
@@ -730,14 +723,13 @@ function render(){
  }
  /* 按钮状态 */
  var can=canBlock(),ph=phaseOf(),showArty=ph>=4&&!G.artyUsed;
- ["btnBlock","btnBlockDock"].forEach(function(id){document.getElementById(id).disabled=!can;});
+ ["btnBlock","btnBlockDock"].forEach(function(id){var b=document.getElementById(id);
+  if(b){b.style.display=(can||G.flags.block)?"":"none";b.disabled=!can;}});
  ["btnEnd","btnEndDock"].forEach(function(id){document.getElementById(id).disabled=G.over;});
  ["btnArty","btnArtyDock"].forEach(function(id){var b=document.getElementById(id);if(b){
   b.style.display=showArty?"":"none";
   b.disabled=G.artyUsed||ph<4||G.over;
   b.textContent=G.artyUsed?"炮火急袭 · 已用":"炮火急袭";}});
-
- renderTut();
  /* 战报：l.text 为内部生成的富文本（含 <b>），受信任，不转义 */
  document.getElementById("log").innerHTML=G.log.slice(0,18).map(function(l){
   return "<p class='"+esc(l.kind||"")+"'><span class='t'>T"+l.t+"</span>"+l.text+"</p>";
@@ -759,7 +751,7 @@ function showResult(){
   .map(function(x){return "<div><span>"+esc(x[0])+"</span><b>+"+x[1]+"</b></div>";}).join("");
  var tip=r.win
   ? "你复现了粟裕预伏鲁南的关键一着：六纵不是正面主攻，而是先封「口袋底」；两翼挡住整25师、整83师，让合围真正合拢，随后主动请战自南向北加入总攻。"
-  : "复盘要点：清掉垛庄的「守」，让 18师 进抵垛庄★格后点「封住垛庄」；两翼留兵阻援。未封口时主峰守军防御 +1、援军逼近还会逐回合回血，硬攻主峰几乎打不动。";
+  : "先清垛庄守军、让18师进★格封口，两翼各留一兵，最后集中兵力贴脸攻崮顶——封口后主峰防御崩溃、不再回血，炮火威力最大。";
  document.getElementById("modal").innerHTML=
   "<h2>"+(r.win?"战役结束 · 六纵达成任务":"推演终止")+"</h2>"+
   "<div class='grade'>"+esc(grade)+"　｜　<span style='white-space:nowrap'>得分 "+s+" / 100</span></div>"+
@@ -778,7 +770,7 @@ function onUnit(id){
  if(G.artyAim){
   var ar=byId(CONF.U.ARTY);
   if(ar&&attackable(ar).indexOf(id)>=0){tryAttack(CONF.U.ARTY,id);G.artyUsed=true;}
-  else log("超出射程（3 格），炮火急袭未发射。","evt");
+  else log("超出射程（"+CONF.ARTY.RNG+" 格），炮火急袭未发射。","evt");
   G.artyAim=false;render();return;
  }
  var u=byId(id);if(!u||!u.alive)return;
@@ -787,7 +779,6 @@ function onUnit(id){
    log(u.name+" 尚未获准参战："+(u.slotText||"阶段解锁后才能机动与攻击")+"。","evt");
    render();return;}
   G.lockedCard=null;G.sel=(G.sel===id?null:id);G.ghostCard=false;
-  if(G.sel&&G.tut)G.tut.sel=true;
   render();return;}
  if(G.sel)tryAttack(G.sel,id);
  render();
@@ -836,10 +827,6 @@ function bindEvents(){
  document.getElementById("btnResetHelp").addEventListener("click",function(){if(confirm("重新开始本局推演？"))dispatch("reset");});
  document.getElementById("codexPanel").querySelector(".panel-t").addEventListener("click",function(){
   document.getElementById("codexPanel").classList.toggle("show");});
- /* 手机端：作战目标默认折叠 */
- if(matchMedia("(max-width:900px)").matches)document.getElementById("objPanel").classList.add("collapsed");
- document.getElementById("objHead").addEventListener("click",function(){
-  document.getElementById("objPanel").classList.toggle("collapsed");});
  document.getElementById("btnRefTop").addEventListener("click",function(){showMask("refMask",true);});
  document.getElementById("btnRefClose").addEventListener("click",function(){showMask("refMask",false);});
  document.getElementById("refMask").addEventListener("click",function(e){if(e.target===this)showMask("refMask",false);});
@@ -862,12 +849,12 @@ function selftest(){
  T("阶段：3回合三师解锁",function(){reset();G.turn=3;syncUnlocks();return !byId(CONF.U.D16).locked&&!byId(CONF.U.D17).locked;});
  T("阶段：封锁后4回合特务团锁定",function(){reset();G.turn=4;syncUnlocks();return byId(CONF.U.SPECIAL).locked;});
  T("阶段：封锁+7回合特务团解锁",function(){reset();G.turn=7;G.flags.block=true;syncUnlocks();return !byId(CONF.U.SPECIAL).locked;});
- T("炮火齐射：4阶段解锁后火力为21",function(){reset();G.turn=7;G.flags.block=true;syncUnlocks();return byId(CONF.U.ARTY).atk===CONF.ARTY.SALVO;});
+ T("炮火齐射：4阶段解锁后火力=SALVO",function(){reset();G.turn=7;G.flags.block=true;syncUnlocks();return byId(CONF.U.ARTY).atk===CONF.ARTY.SALVO;});
  T("结算：伤害至少为2",function(){reset();var e=byId(CONF.U.E_GUARD),u=byId(CONF.U.D18);u.c=e.c;u.r=CONF.CELL.DUOZHUANG.r-1;G.ap=3;tryAttack(CONF.U.D18,CONF.U.E_GUARD);return e.hp<=e.maxHp-2;});
  T("结算：行动点随攻击递减",function(){reset();var e=byId(CONF.U.E_GUARD),u=byId(CONF.U.D18);u.c=e.c;u.r=CONF.CELL.DUOZHUANG.r-1;G.ap=3;tryAttack(CONF.U.D18,CONF.U.E_GUARD);return G.ap===2&&u.acted;});
  T("封锁：18师不在垛庄时不可封",function(){reset();syncUnlocks();return !canBlock();});
  T("封锁：条件齐备时可封",function(){reset();G.turn=3;syncUnlocks();var g=byId(CONF.U.E_GUARD);g.alive=false;var u=byId(CONF.U.D18);u.c=CONF.CELL.DUOZHUANG.c;u.r=CONF.CELL.DUOZHUANG.r;G.sel=CONF.U.D18;return canBlock();});
- T("封锁：结算后主峰防御-1",function(){reset();G.turn=3;syncUnlocks();byId(CONF.U.E_GUARD).alive=false;var u=byId(CONF.U.D18);u.c=CONF.CELL.DUOZHUANG.c;u.r=CONF.CELL.DUOZHUANG.r;G.sel=CONF.U.D18;var before=byId(CONF.U.E_PEAK).def;doBlock();return byId(CONF.U.E_PEAK).def===before-1&&G.flags.block;});
+ T("封锁：结算后主峰防御崩溃归零",function(){reset();G.turn=3;syncUnlocks();byId(CONF.U.E_GUARD).alive=false;var u=byId(CONF.U.D18);u.c=CONF.CELL.DUOZHUANG.c;u.r=CONF.CELL.DUOZHUANG.r;G.sel=CONF.U.D18;doBlock();return byId(CONF.U.E_PEAK).def===0&&G.flags.block;});
  T("援军：第4回合25师入场",function(){reset();G.turn=3;spawnRein();var before=!!byId(CONF.U.REIN_W);G.turn=4;spawnRein();return !before&&!!byId(CONF.U.REIN_W);});
  T("援军：第5回合83师入场",function(){reset();G.turn=4;spawnRein();var before=!!byId(CONF.U.REIN_E);G.turn=5;spawnRein();return !before&&!!byId(CONF.U.REIN_E);});
  T("两翼：援军抵主峰1格内判失守",function(){reset();G.turn=4;spawnRein();G.turn=5;spawnRein();var r=byId(CONF.U.REIN_W);r.c=pk.c;r.r=pk.r+1;wingCheck();return !!G.flags.westLost;});
@@ -894,7 +881,8 @@ window.__game={get G(){return G;},reset:function(){dispatch("reset");},endTurn:f
  doBlock:function(){dispatch("doBlock");},render:render,reachable:reachable,attackable:attackable,
  hexDist:hexDist,neighbors:neighbors,phaseOf:phaseOf,requestTurn:requestTurn,
  syncUnlocks:syncUnlocks,doArty:function(){dispatch("doArty");},showGhostCard:function(){dispatch("showGhostCard");},
- dispatch:dispatch,selftest:selftest,CONF:CONF};
+ dispatch:dispatch,selftest:selftest,CONF:CONF,
+ setSeed:function(s){_seed=(s>>>0);_rngState=_seed;},getSeed:function(){return _seed;}};
 
 /* ---- 启动 ---- */
 bindEvents();
