@@ -45,6 +45,7 @@ h1{font-size:clamp(23px,6vw,36px);line-height:1.25;margin:11px 0 4px;font-weight
   display:flex;justify-content:space-between;align-items:center;gap:8px}
 .panel-t span{color:var(--ink3);font-size:11.5px;font-weight:600}
 .panel-b{padding:12px 14px}
+.cando{font-size:11.5px;font-weight:700;color:var(--ink3);margin-top:5px}
 
 
 .boardwrap{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:10px;
@@ -98,6 +99,13 @@ h1{font-size:clamp(23px,6vw,36px);line-height:1.25;margin:11px 0 4px;font-weight
 
 /* 选中卡片：纯数据展示 */
 .selcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.tutline{margin:7px 0 0;padding:9px 12px;border:1.5px solid #e3c79c;border-radius:12px;
+  background:linear-gradient(180deg,#fbf3e2,#f6ead4);color:#6b5636;font-size:12.5px;font-weight:700;
+  line-height:1.5;display:flex;gap:9px;align-items:flex-start}
+.tutline[hidden]{display:none}
+.tutline .tutno{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:var(--gold);color:#fff;
+  font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.tutline em{font-style:normal;color:var(--red);font-weight:800}
 .selcard.empty{color:var(--ink3);font-size:13px;text-align:center;padding:15px;line-height:1.7}
 .selcard.empty b{color:var(--red)}
 .selhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -229,6 +237,7 @@ footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-si
 
     <div class="boardwrap">
       <div class="boardbar"><em id="phaseTip">第1回合 · 行动阶段</em></div>
+      <div class="tutline" id="tutLine" hidden></div>
       <div class="board" id="board">
         <svg id="hexsvg" viewBox="0 0 1125.8330 1400.0000" preserveAspectRatio="none"></svg>
         <div class="llayer" id="llayer"><div class="plabel key" style="left:38.462%;top:22.143%">孟良崮</div>
@@ -375,7 +384,8 @@ function reset(){
  G={turn:1,ap:APMAX,sel:null,over:false,units:initUnits(),log:[],
     flags:{reach:false,block:false,west:false,east:false,kill:false,request:false,westLost:false,eastLost:false},
     score:{reach:0,block:0,west:0,east:0,kill:0,hold:0},
-    artyUsed:false,artyAim:false,ghostCard:false,lockedCard:null};
+    artyUsed:false,artyAim:false,ghostCard:false,lockedCard:null,
+    tut:{sel:false,act:false}};
  log("第 1 回合开始：六纵本队先手，飞兵北上。","evt");
  render();
 }
@@ -450,6 +460,7 @@ function doMove(uid,c,r){
  if(!u||u.locked||G.over||G.ap<1||u.moved)return;
  if(reachable(u).indexOf(key(c,r))<0)return;
  G.ap--;u.c=c;u.r=r;u.moved=true;
+ if(G.tut)G.tut.act=true;
  log(u.name+" 机动至 <b>"+pname(c,r)+"</b>（"+TNAME[TERR[r][c]]+"，用掉 1 行动点，剩 "+G.ap+"）。");
  checkObj();render();
 }
@@ -632,6 +643,24 @@ function showGhostCard(){
 }
 
 /* ---- 渲染 ---- */
+/* 首回合教程：只在第 1 回合贴一条，回合结束即移除；无开关、无回看、不占版面 */
+var TUT3=[
+ {t:"点一枚<em>朱红棋子</em>选中它——棋盘会亮出绿色可走格。",
+  g:"这一局：清掉垛庄的<em>「守」</em> → 18 师进垛庄★格点<em>「封住垛庄」</em> → 两翼留兵 → 北上打主峰<em>「74」</em>。"},
+ {t:"现在点<em>绿色格</em>移动，或点带红圈的<em>蓝灰敌军</em>开火。每回合 5 点行动点：走一格 1 点、打一次 1 点。",
+  g:"这一局：清掉垛庄的<em>「守」</em> → 18 师进垛庄★格点<em>「封住垛庄」</em> → 两翼留兵 → 北上打主峰<em>「74」</em>。"},
+ {t:"行动点用完就点<em>「结束回合 →」</em>——敌军会还击，援军会从两翼逼近。这条说明到回合结束就不再出现。",
+  g:"这一局：清掉垛庄的<em>「守」</em> → 18 师进垛庄★格点<em>「封住垛庄」</em> → 两翼留兵 → 北上打主峰<em>「74」</em>。"}
+];
+function renderTut(){
+ var el=document.getElementById("tutLine");if(!el)return;
+ if(G.turn>1||G.over){ if(!el.hidden){el.hidden=true;el.innerHTML="";} return; }
+ var i=(G.tut&&G.tut.sel)?((G.tut.act)?2:1):0;
+ var s=TUT3[i];
+ el.hidden=false;
+ el.innerHTML="<span class='tutno'>"+(i+1)+"</span><div><div>"+s.t+"</div>"+
+  "<div style='font-weight:600;color:#8a7456;margin-top:3px'>"+s.g+"</div></div>";
+}
 function render(){
  syncUnlocks();
  var selU=sel(),moves=reachable(selU),atks=G.artyAim?attackable(byId("u3")):attackable(selU);
@@ -705,7 +734,9 @@ function render(){
    "<span class='stat'>机动 <b>"+selU.mov+"</b></span>"+
    "<span class='stat'>射程 <b>"+selU.rng+"</b></span></div>"+
    "<div class='hpline'>兵力 "+Math.max(0,selU.hp)+" / "+selU.maxHp+
-   "<span class='track'><i style='width:"+Math.max(0,selU.hp/selU.maxHp*100)+"%'></i></span></div>";
+   "<span class='track'><i style='width:"+Math.max(0,selU.hp/selU.maxHp*100)+"%'></i></span></div>"+
+   "<div class='cando'>"+(selU.moved?"已机动":"可走 "+moves.length+" 格")+" · "+
+   (selU.acted?"已开火":"可打 "+atks.length+" 个")+"</div>";
  }
  var can=canBlock();
  ["btnBlock","btnBlockDock"].forEach(function(id){document.getElementById(id).disabled=!can;});
@@ -714,6 +745,7 @@ function render(){
   b.disabled=G.artyUsed||phaseOf()<4||G.over;
   b.textContent=G.artyUsed?"炮火急袭 · 已用":"炮火急袭";}});
 
+ renderTut();
  document.getElementById("log").innerHTML=G.log.slice(0,18).map(function(l){
   return "<p class='"+(l.kind||"")+"'><span class='t'>T"+l.t+"</span>"+l.text+"</p>";
  }).join("");
@@ -732,6 +764,7 @@ function onUnit(id){
    log(u.name+" 尚未获准参战："+(u.slotText||"阶段解锁后才能机动与攻击")+"。","evt");
    render();return;}
   G.lockedCard=null;G.sel=(G.sel===id?null:id);G.ghostCard=false;
+  if(G.sel&&G.tut)G.tut.sel=true;
   render();return;}
  if(G.sel)tryAttack(G.sel,id);
  else{render();}
