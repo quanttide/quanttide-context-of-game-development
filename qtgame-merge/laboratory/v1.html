@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>串串合成店 Demo</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #1f1a17;
+    color: #f5efe6;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+  }
+  #app { width: min(1100px, 100%); padding: 16px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 14px; }
+  .stats span { background: #2d2621; padding: 6px 10px; border-radius: 999px; border: 1px solid #443a32; }
+  .stats b { color: #ffcf7a; }
+  main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr); gap: 16px; align-items: start; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .panel { background: #2a231e; border: 1px solid #443a32; border-radius: 16px; padding: 14px; }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    background: #171310;
+    padding: 8px;
+    border-radius: 12px;
+    border: 1px solid #443a32;
+  }
+  .cell {
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+    border: 1px dashed #3b322b;
+    background: #211b17;
+    color: #f5efe6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    user-select: none;
+    transition: transform .08s, border-color .15s, background .15s;
+    padding: 2px;
+    font: inherit;
+  }
+  .cell:hover { border-color: #6b5a4c; }
+  .cell.filled { border-style: solid; border-color: #5a4a3e; }
+  .cell.selected { border-color: #ffcf7a; box-shadow: 0 0 0 2px #ffcf7a inset; transform: scale(0.97); }
+  .cell .emoji { font-size: clamp(18px, 4vw, 28px); line-height: 1; }
+  .cell .lv { font-size: 11px; color: #d8c9b8; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button {
+    font: inherit;
+    border: 1px solid #5a4a3e;
+    background: #3a2f28;
+    color: #f5efe6;
+    border-radius: 10px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: background .15s, opacity .15s;
+  }
+  button:hover:not(:disabled) { background: #4a3b31; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #generateBtn { background: #8a4b2a; border-color: #b96a3f; font-weight: 700; }
+  #generateBtn:hover:not(:disabled) { background: #a55a33; }
+  .orders { display: flex; flex-direction: column; gap: 8px; }
+  .order-card {
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 12px;
+    background: #332a24;
+    border: 1px solid #4d4036;
+  }
+  .order-card:hover { background: #3d322b; }
+  .order-card .avatar { font-size: 24px; }
+  .order-card .info { flex: 1; }
+  .order-card .need { font-weight: 700; }
+  .order-card .reward { font-size: 12px; color: #ffcf7a; }
+  .order-card .hint { font-size: 11px; color: #a99786; }
+  #genInfo { font-size: 12px; color: #b6a595; }
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%) translateY(20px);
+    background: #ffcf7a;
+    color: #1f1a17;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    z-index: 10;
+    max-width: calc(100vw - 32px);
+    text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .win-banner {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 12px;
+    background: #2f5d3a;
+    border: 1px solid #4f9a62;
+    color: #d8ffe2;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🍢 串串合成店 Demo</h1>
+    <div class="stats">
+      <span>体力 <b id="energy">20</b>/20</span>
+      <span>金币 <b id="coins">0</b></span>
+      <span>目标：完成 <b id="completed">0</b>/5 单</span>
+    </div>
+  </header>
+  <main>
+    <section class="panel">
+      <div id="board" class="board"></div>
+      <div class="controls">
+        <button id="generateBtn">备菜（消耗 1 体力）</button>
+        <button id="upgradeBtn">升级备菜台（15 金币）</button>
+        <button id="restartBtn">重新开始</button>
+      </div>
+      <div id="genInfo" style="margin-top:10px;"></div>
+      <div id="winBanner"></div>
+    </section>
+    <section class="panel">
+      <h2 style="font-size:16px;margin:0 0 10px;">客人排队</h2>
+      <div id="orders" class="orders"></div>
+      <p style="font-size:12px;color:#a99786;line-height:1.5;">
+        玩法：点"备菜"把低级串放到棋盘；点两个同类型同等级的串合成更高级；点订单卡交付匹配的串。棋盘有限，满了就先合成或交付腾空间。
+      </p>
+    </section>
+  </main>
+  <div id="toast"></div>
+</div>
+<script>
+const TYPES = {
+  meat: { name: '荤菜', emoji: '🍖' },
+  veg: { name: '素菜', emoji: '🥬' },
+  sea: { name: '海鲜', emoji: '🦐' }
+};
+const TYPE_KEYS = Object.keys(TYPES);
+const BOARD_SIZE = 25;
+const MAX_ENERGY = 20;
+const TARGET = 5;
+const UPGRADE_COST = 15;
+
+let state;
+
+function initState() {
+  state = {
+    board: Array(BOARD_SIZE).fill(null),
+    energy: MAX_ENERGY,
+    coins: 0,
+    completed: 0,
+    genLevel: 1,
+    selected: null,
+    orders: [],
+    won: false
+  };
+  for (let i = 0; i < 3; i++) state.orders.push(makeOrder());
+  render();
+}
+
+function makeOrder() {
+  const type = TYPE_KEYS[Math.floor(Math.random() * TYPE_KEYS.length)];
+  const maxLevel = Math.min(3, 1 + Math.floor(state.completed / 2));
+  const level = 1 + Math.floor(Math.random() * maxLevel);
+  const reward = 5 + level * 5;
+  const customers = ['👩', '👨', '🧑', '👧', '👦', '🧓'];
+  const customer = customers[Math.floor(Math.random() * customers.length)];
+  return { id: Math.random().toString(36).slice(2), type, level, reward, customer };
+}
+
+function render() {
+  document.getElementById('energy').textContent = state.energy;
+  document.getElementById('coins').textContent = state.coins;
+  document.getElementById('completed').textContent = state.completed;
+
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  state.board.forEach((item, idx) => {
+    const cell = document.createElement('button');
+    cell.className = 'cell' + (item ? ' filled' : '') + (state.selected === idx ? ' selected' : '');
+    cell.type = 'button';
+    if (item) {
+      cell.innerHTML = `<span class="emoji">${TYPES[item.type].emoji}</span><span class="lv">Lv${item.level}</span>`;
+      cell.title = `${TYPES[item.type].name} Lv${item.level}`;
+    } else {
+      cell.innerHTML = '<span class="lv" style="opacity:.35">空</span>';
+    }
+    cell.addEventListener('click', () => handleCellClick(idx));
+    boardEl.appendChild(cell);
+  });
+
+  const ordersEl = document.getElementById('orders');
+  ordersEl.innerHTML = '';
+  state.orders.forEach(order => {
+    const btn = document.createElement('button');
+    btn.className = 'order-card';
+    btn.type = 'button';
+    btn.innerHTML = `
+      <span class="avatar">${order.customer}</span>
+      <span class="info">
+        <span class="need">${TYPES[order.type].emoji} ${TYPES[order.type].name} Lv${order.level}</span><br>
+        <span class="reward">奖励 ${order.reward} 金币</span><br>
+        <span class="hint">点击交付</span>
+      </span>
+    `;
+    btn.addEventListener('click', () => deliverOrder(order.id));
+    ordersEl.appendChild(btn);
+  });
+
+  const genBtn = document.getElementById('generateBtn');
+  const hasEmpty = state.board.some(x => !x);
+  genBtn.disabled = state.energy <= 0 || !hasEmpty || state.won;
+  genBtn.textContent = state.energy <= 0 ? '体力不足' : (!hasEmpty ? '棋盘已满' : '备菜（消耗 1 体力）');
+
+  const upBtn = document.getElementById('upgradeBtn');
+  upBtn.disabled = state.coins < UPGRADE_COST || state.genLevel >= 3 || state.won;
+  upBtn.textContent = state.genLevel >= 3 ? '备菜台已满级' : `升级备菜台（${UPGRADE_COST} 金币）`;
+
+  document.getElementById('genInfo').textContent =
+    `备菜台 Lv${state.genLevel}：` +
+    (state.genLevel === 1 ? '产出 Lv1 食材' :
+     state.genLevel === 2 ? '有 20% 概率直接产出 Lv2 食材' :
+     '有 30% 概率产出 Lv2、10% 概率产出 Lv3 食材');
+
+  const banner = document.getElementById('winBanner');
+  banner.innerHTML = state.won ? '<div class="win-banner">🎉 目标完成！你开出了一家能运转的串串店。可以重新开始再来一局。</div>' : '';
+}
+
+function handleCellClick(idx) {
+  if (state.won) return;
+  const item = state.board[idx];
+  if (!item) {
+    state.selected = null;
+    render();
+    return;
+  }
+  if (state.selected === null) {
+    state.selected = idx;
+    render();
+    return;
+  }
+  if (state.selected === idx) {
+    state.selected = null;
+    render();
+    return;
+  }
+
+  const a = state.board[state.selected];
+  const b = item;
+  if (a.type === b.type && a.level === b.level && a.level < 3) {
+    state.board[idx] = { type: a.type, level: a.level + 1 };
+    state.board[state.selected] = null;
+    state.selected = null;
+    toast(`合成成功：${TYPES[a.type].name} Lv${a.level + 1}`);
+  } else {
+    state.selected = idx;
+    toast(a.type === b.type ? '等级不同，不能合成' : '类型不同，不能合成');
+  }
+  render();
+}
+
+function generate() {
+  if (state.won) return;
+  if (state.energy <= 0) {
+    toast('体力不足，等一会儿恢复');
+    return;
+  }
+  const emptyIdx = state.board.findIndex(x => !x);
+  if (emptyIdx === -1) {
+    toast('棋盘满了！先合成或交付订单腾空间');
+    return;
+  }
+  state.energy--;
+  const type = TYPE_KEYS[Math.floor(Math.random() * TYPE_KEYS.length)];
+  let level = 1;
+  if (state.genLevel === 2 && Math.random() < 0.2) level = 2;
+  if (state.genLevel === 3) {
+    const roll = Math.random();
+    if (roll < 0.1) level = 3;
+    else if (roll < 0.4) level = 2;
+  }
+  state.board[emptyIdx] = { type, level };
+  state.selected = null;
+  render();
+}
+
+function deliverOrder(orderId) {
+  if (state.won) return;
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+  const boardIdx = state.board.findIndex(item => item && item.type === order.type && item.level === order.level);
+  if (boardIdx === -1) {
+    toast(`棋盘上没有 ${TYPES[order.type].name} Lv${order.level}`);
+    return;
+  }
+  state.board[boardIdx] = null;
+  state.coins += order.reward;
+  state.completed++;
+  state.selected = null;
+  toast(`交付成功，获得 ${order.reward} 金币`);
+  if (state.completed >= TARGET) {
+    state.won = true;
+  } else {
+    const idx = state.orders.findIndex(o => o.id === orderId);
+    state.orders[idx] = makeOrder();
+  }
+  render();
+}
+
+function upgrade() {
+  if (state.won) return;
+  if (state.genLevel >= 3) return;
+  if (state.coins < UPGRADE_COST) {
+    toast('金币不够');
+    return;
+  }
+  state.coins -= UPGRADE_COST;
+  state.genLevel++;
+  toast(`备菜台升到 Lv${state.genLevel}`);
+  render();
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+document.getElementById('generateBtn').addEventListener('click', generate);
+document.getElementById('upgradeBtn').addEventListener('click', upgrade);
+document.getElementById('restartBtn').addEventListener('click', () => {
+  initState();
+  toast('新的一局开始');
+});
+
+setInterval(() => {
+  if (!state) return;
+  if (state.energy < MAX_ENERGY) {
+    state.energy++;
+    render();
+  }
+}, 2000);
+
+initState();
+</script>
+</body>
+</html>
