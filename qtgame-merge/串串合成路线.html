@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>滁州夜市·串串摊 合成进阶规则图（2048标尺版）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
+    background: #1a1410;
+    color: #f2e8d8;
+    line-height: 1.6;
+    padding: 20px 14px 60px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 22px; color: #ffcf6b; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #b8a583; font-size: 13px; margin-bottom: 22px; }
+  .card {
+    background: #261d16;
+    border: 1px solid #3a2c20;
+    border-radius: 14px;
+    padding: 16px 16px 18px;
+    margin-bottom: 18px;
+  }
+  .card h2 { font-size: 16px; color: #ffb347; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .badge { font-size: 11px; background: #ffb347; color: #261d16; padding: 2px 7px; border-radius: 8px; font-weight: 700; }
+  .rule-list { list-style: none; font-size: 14px; }
+  .rule-list li { padding: 5px 0 5px 20px; position: relative; border-bottom: 1px dashed #3a2c20; }
+  .rule-list li:last-child { border-bottom: none; }
+  .rule-list li::before { content: "🍢"; position: absolute; left: 0; }
+  .rule-list b { color: #ffd27a; }
+  .formula { text-align:center; font-size: 13px; color:#c9b48c; margin: 8px 0; font-family: monospace; }
+
+  .tile-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .tile {
+    width: 66px; min-height: 66px; border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; transition: transform .12s, box-shadow .12s;
+    position: relative; padding: 3px;
+  }
+  .tile:hover { transform: translateY(-3px); box-shadow: 0 4px 12px rgba(0,0,0,.5); }
+  .tile .num { font-size: 16px; font-weight: 800; line-height: 1; }
+  .tile .nm { font-size: 9.5px; margin-top: 3px; opacity: .9; text-align:center; line-height: 1.15; }
+  .tile .lock { position: absolute; top: 2px; right: 3px; font-size: 9px; }
+  .v2   { background:#eee4da; color:#776e65; }
+  .v4   { background:#ede0c8; color:#776e65; }
+  .v8   { background:#f2b179; color:#f9f6f2; }
+  .v16  { background:#f59563; color:#f9f6f2; }
+  .v32  { background:#f67c5f; color:#f9f6f2; }
+  .v64  { background:#f65e3b; color:#f9f6f2; }
+  .v128 { background:#edcf72; color:#f9f6f2; }
+  .v256 { background:#edcc61; color:#f9f6f2; }
+  .v512 { background:#edc850; color:#f9f6f2; }
+  .v1024{ background:#edc53f; color:#f9f6f2; font-size:13px; }
+  .v2048{ background:#edc22e; color:#f9f6f2; font-size:12px; box-shadow:0 0 10px #edc22e88; }
+
+  .chain-note { font-size: 12px; color: #a68f6d; margin: 4px 0 8px; }
+  .detail {
+    position: sticky; bottom: 0;
+    background: #32251a; border: 1px solid #ffb347; border-radius: 10px;
+    padding: 12px 14px; margin-top: 8px; font-size: 13px; min-height: 62px;
+  }
+  .detail .dnum { font-size: 18px; font-weight: 800; color:#ffcf6b; }
+  .detail .dname { font-weight: 700; color:#fff; margin-left:6px; }
+  .detail .drow { margin-top: 4px; color:#d8c6a2; }
+  .detail .drow span { color:#ffd27a; }
+
+  .calc { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:13px; }
+  .calc select { background:#1a1410; color:#ffd27a; border:1px solid #ffb347; border-radius:6px; padding:5px 8px; font-size:13px; }
+  .calc .out { background:#1a1410; border:1px dashed #3a2c20; border-radius:8px; padding:8px 12px; margin-top:8px; width:100%; }
+  .calc .out b { color:#ffcf6b; }
+  .foot { text-align:center; font-size:11px; color:#7a6a52; margin-top:20px; }
+</style>
+</head>
+<body>
+  <h1>🍢 滁州夜市·串串摊 · 合成进阶规则图</h1>
+  <div class="sub">品阶合成模式（Merge-2 + 风味溢价）｜ 用 2048 数字当标尺 ｜ 素 / 荤 / 海鲜 三链</div>
+
+  <div class="card">
+    <h2>📏 三条铁律 <span class="badge">核心规则</span></h2>
+    <ul class="rule-list">
+      <li><b>合成规则</b>：两根<b>同级同阶</b>的串拖到一起 → 品阶<b>翻一倍</b>（2+2=4，4+4=8）。即 Merge-2。</li>
+      <li><b>品阶标尺</b>：2 / 4 / 8 / 16 / 32 / 64 / 128 / 256 / 512 / 1024 / 2048，共 <b>11 阶</b>。数字是数学骨架，串名+故事是情感血肉。</li>
+      <li><b>风味溢价</b>：越高阶单串售价<b>超线性</b>增长 → 合成能“变出价值”，即“灶灯合味”在世界观里的说法。</li>
+    </ul>
+    <div class="formula">合成成本：做一阶 N 需要 N/2 根基础签 ｜ 售价 ≈ 品阶 × 溢价系数</div>
+  </div>
+
+  <div class="card">
+    <h2>🥬 素菜链 <span class="badge">上限128 · 教程链</span></h2>
+    <div class="chain-note">便宜、快、门槛低，负责教玩家上手；承载市井小人物的开场故事。</div>
+    <div class="tile-row" data-chain="veg"></div>
+  </div>
+
+  <div class="card">
+    <h2>🥩 荤串链 <span class="badge">上限512 · 主力链</span></h2>
+    <div class="chain-note">最常合成、撑起每日收入的基本盘；对应“连续开张”的日常节奏。每阶都是夜市里叫得出名字的具体肉串。</div>
+    <div class="tile-row" data-chain="meat"></div>
+  </div>
+
+  <div class="card">
+    <h2>🦐 海鲜链 <span class="badge">上限2048 · 终局链</span></h2>
+    <div class="chain-note">只有夜市最深处的生成器能产；合到 2048「八宝龙虾宴」换取重开师傅老铺。每阶都是实打实的海味菜式。</div>
+    <div class="tile-row" data-chain="sea"></div>
+  </div>
+
+  <div class="detail" id="detail">👆 点上面任意一格，看它的<b>合成成本 / 售价 / 卖给谁</b>……</div>
+
+  <div class="card">
+    <h2>🧮 合成成本试算器 <span class="badge">策划用</span></h2>
+    <div class="calc">
+      <label>目标品阶：
+        <select id="selTier"></select>
+      </label>
+      <label>已有基础签：
+        <select id="selHave"></select>
+      </label>
+      <div class="out" id="calcOut">选一个目标品阶试试。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>⚙️ 配套系统（一句话锚点）</h2>
+    <ul class="rule-list">
+      <li><b>产出</b>：点生成器（炭炉 / 竹签架）耗 1 体力，产 1 根基础签（品阶2）。</li>
+      <li><b>能量倍增器</b>：×1 / ×2 / ×4 / ×8，点一次花多倍体力、直接出高阶签 → 加速体力消耗、加密付费点。</li>
+      <li><b>棋盘</b>：固定格数，满了就卡住；靠交付订单 / 卖串腾空间（空间管理=隐性压力源）。</li>
+      <li><b>订单</b>：顾客点某阶某串 → 交付得夜市币+经验+<b>剧情推进</b>（合成动机的真正来源）。</li>
+      <li><b>周目/三段</b>：每周目赚够目标（如¥600）才能往夜市深处走，生成器升级、链上限解开。</li>
+    </ul>
+  </div>
+
+  <div class="foot">v2 · 三链版 · 数字仅为平衡占位，正式数值需按留存/付费曲线回调</div>
+
+<script>
+  const tierClass = {2:'v2',4:'v4',8:'v8',16:'v16',32:'v32',64:'v64',128:'v128',256:'v256',512:'v512',1024:'v1024',2048:'v2048'};
+  function price(t){ const m = t<=8?1 : t<=64?1.6 : t<=512?2.2 : 2.8; return Math.round(t*m); }
+
+  const chains = {
+    veg: {max:128, items:{
+      2:['白水豆腐串','教程第一串，卖给刚下岗、只吃得起最便宜串的大叔'],
+      4:['五香卤豆干','老卤慢浸，夜市口第一次有了回头客'],
+      8:['孜然煎豆腐','熬夜写论文的程序员点的“能撑住今晚”那一串'],
+      16:['铁板土豆片','下夜班公交司机就爱这口，配一瓶冰汽水'],
+      32:['蒜蓉烤茄子','摆夜市相亲的大姐每次必点，说软乎好下口'],
+      64:['锡纸金针菇','小情侣分着吃，一根签子你一半我一半'],
+      128:['烤玉米段','收摊前的暖手货，孩子举着一整根啃着回家']
+    }},
+    meat: {max:512, items:{
+      2:['嫩肉小串','刚出摊，先烤两串试试炭火'],
+      4:['五花肉串','肥瘦相间，最稳的日常走量款'],
+      8:['孜然羊肉串','下夜班的姑娘一串解乏，铁签烫手也舍不得放'],
+      16:['蒜香排骨串','带骨带肉，啃着有嚼头的那种'],
+      32:['蜜汁鸡翅串','烤到起焦糖色，小朋友点名要的甜口'],
+      64:['炭烤牛肋条','老饕认准的“火候正好”，要等现烤十分钟'],
+      128:['香辣腊肠串','切花刀卷成麦穗状，一节一节咬着冒汁'],
+      256:['孜然羊排大串','一整扇小排上签，两三个人才分得完'],
+      512:['蜜汁烤全膝','整只猪膝先卤后烤，皮脆肉脱骨，压场子的硬菜']
+    }},
+    sea: {max:2048, items:{
+      2:['小鱼串','最便宜的海味，鲜得朴素'],
+      4:['烤鱿鱼须','铁板一压，香气窜半条街'],
+      8:['香辣花甲串','下酒第一名，越吃越有话聊'],
+      16:['蒜蓉粉丝扇贝','体面客人的点单，贝壳当盘摆得好看'],
+      32:['芝士焗生蚝','夜市深处才有，撒芝士上火枪炙到起泡'],
+      64:['豉汁蒸鲍鱼','一上桌整桌安静三秒，问“老板还有吗”'],
+      128:['姜葱炒蟹钳','节庆限定，敲开壳满手是汁'],
+      256:['清蒸大龙虾','夜市最贵的一只，要提前三天跟老板订'],
+      512:['蒜蓉粉丝蒸龙虾','把龙虾对半剖开铺满粉丝蒜蓉，整只上桌'],
+      1024:['海鲜拼盘大咖','龙虾、鲍鱼、扇贝、花甲码满一整只大盘'],
+      2048:['八宝龙虾宴','终局之选 —— 满桌八道海味，换取重开师傅的老铺']
+    }}
+  };
+
+  const chainName = {veg:'素菜链', meat:'荤串链', sea:'海鲜链'};
+
+  document.querySelectorAll('.tile-row').forEach(row=>{
+    const key = row.dataset.chain;
+    const c = chains[key];
+    Object.keys(c.items).forEach(t=>{
+      t = +t;
+      const [nm, story] = c.items[t];
+      const div = document.createElement('div');
+      div.className = 'tile ' + tierClass[t];
+      div.innerHTML = `<div class="num">${t}</div><div class="nm">${nm}</div>`;
+      div.onclick = ()=> showDetail(t, nm, story, key);
+      row.appendChild(div);
+    });
+  });
+
+  function showDetail(t, nm, story, key){
+    const need = t/2;
+    const p = price(t);
+    document.getElementById('detail').innerHTML =
+      `<span class="dnum">品阶 ${t}</span><span class="dname">${nm}</span>`+
+      `<div class="drow">所属链：<span>${chainName[key]}</span></div>`+
+      `<div class="drow">合成成本：<span>${need} 根基础签</span>（约 ${need} 点体力）</div>`+
+      `<div class="drow">直接售价：<span>¥${p}</span> ｜ 若卖 ${need} 根基础签仅得 ¥${need} → 合成溢价 <span>×${(p/need).toFixed(1)}</span></div>`+
+      `<div class="drow">📖 ${story}</div>`;
+  }
+
+  const selTier = document.getElementById('selTier');
+  const selHave = document.getElementById('selHave');
+  [2,4,8,16,32,64,128,256,512,1024,2048].forEach(t=> selTier.add(new Option('品阶 '+t, t)));
+  for(let i=0;i<=64;i++) selHave.add(new Option(i+' 根', i));
+  function calc(){
+    const t = +selTier.value;
+    const have = +selHave.value;
+    const need = t/2;
+    const lack = Math.max(0, need-have);
+    const out = document.getElementById('calcOut');
+    if(lack===0){
+      out.innerHTML = `做 1 根 <b>品阶 ${t}</b> 需 <b>${need}</b> 根基础签，你已有 ${have} 根 —— <b>够合成了！</b>（售价约 ¥${price(t)}）`;
+    } else {
+      out.innerHTML = `做 1 根 <b>品阶 ${t}</b> 需 <b>${need}</b> 根基础签，你已有 ${have} 根，还差 <b>${lack}</b> 根 ≈ <b>${lack}</b> 点体力。售价约 ¥${price(t)}。`;
+    }
+  }
+  selTier.onchange = calc; selHave.onchange = calc;
+</script>
+</body>
+</html>
