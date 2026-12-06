@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>螺丝消消乐 - 单文件原型</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #1e1e2f;
+    color: #fff;
+    font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+    user-select: none;
+  }
+  .game { width: min(92vw, 520px); padding: 16px; }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 18px;
+    margin-bottom: 12px;
+    color: #cfd2ff;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+    background: #2a2a40;
+    padding: 16px;
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+  }
+  .hole {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #3b3b55;
+    box-shadow: inset 0 4px 10px rgba(0,0,0,.45);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: transform .1s;
+  }
+  .hole:active { transform: scale(.95); }
+  .hole.removed { background: #25253a; cursor: default; }
+  .screw {
+    width: 70%;
+    height: 70%;
+    border-radius: 50%;
+    background: var(--c);
+    position: relative;
+    box-shadow: 0 3px 0 rgba(0,0,0,.35), inset 0 -4px 8px rgba(0,0,0,.25);
+    transition: all .15s;
+  }
+  .hole.removed .screw {
+    opacity: 0;
+    transform: scale(.3);
+  }
+  .screw::before,
+  .screw::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 68%;
+    height: 14%;
+    background: rgba(0,0,0,.45);
+    border-radius: 2px;
+    transform-origin: center;
+  }
+  .screw::before { transform: translate(-50%, -50%) rotate(45deg); }
+  .screw::after { transform: translate(-50%, -50%) rotate(-45deg); }
+
+  .slot-label {
+    margin: 16px 0 8px;
+    text-align: center;
+    color: #9fa3c7;
+    font-size: 14px;
+  }
+  .slots {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .slot {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #2a2a40;
+    border: 2px dashed #555a80;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .screw-mini {
+    width: 80%;
+    height: 80%;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: inset 0 -3px 6px rgba(0,0,0,.3);
+  }
+  .message {
+    min-height: 28px;
+    text-align: center;
+    color: #f1c40f;
+    font-weight: 700;
+    margin: 8px 0;
+  }
+  .message.win { color: #2ecc71; }
+  .message.lose { color: #e74c3c; }
+  .actions { display: flex; gap: 10px; }
+  button {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 12px;
+    background: #4a4a6a;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .4; cursor: default; }
+</style>
+</head>
+<body>
+<div class="game">
+  <div class="header">
+    <div>关卡 <span id="level">1</span></div>
+    <div>剩余 <span id="remaining">0</span></div>
+  </div>
+
+  <div id="board" class="board"></div>
+
+  <div class="slot-label">暂存槽（5 格，同色 3 个自动消除）</div>
+  <div id="slots" class="slots"></div>
+
+  <div id="message" class="message"></div>
+
+  <div class="actions">
+    <button id="resetBtn">重置本关</button>
+    <button id="nextBtn" disabled>下一关</button>
+  </div>
+</div>
+
+<script>
+  const COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22'];
+  const MAX_SLOTS = 5;
+
+  const boardEl = document.getElementById('board');
+  const slotsEl = document.getElementById('slots');
+  const levelEl = document.getElementById('level');
+  const remainingEl = document.getElementById('remaining');
+  const messageEl = document.getElementById('message');
+  const resetBtn = document.getElementById('resetBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  let level = 1;
+  let holes = [];
+  let slots = [];
+  let gameOver = false;
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function makeLevel(lv) {
+    gameOver = false;
+    slots = [];
+    nextBtn.disabled = true;
+
+    const colorCount = Math.min(3 + Math.floor((lv - 1) / 2), COLORS.length);
+    const groupCount = Math.min(3 + Math.floor((lv - 1) / 2), 8);
+
+    holes = [];
+    let id = 0;
+    for (let g = 0; g < groupCount; g++) {
+      const color = COLORS[g % colorCount];
+      for (let k = 0; k < 3; k++) {
+        holes.push({ id: id++, color, removed: false });
+      }
+    }
+    shuffle(holes);
+
+    render();
+    updateInfo();
+    messageEl.textContent = '点螺丝拧下来，同色 3 个自动消除';
+    messageEl.className = 'message';
+  }
+
+  function render() {
+    boardEl.innerHTML = '';
+    holes.forEach(h => {
+      const hole = document.createElement('div');
+      hole.className = 'hole' + (h.removed ? ' removed' : '');
+      const screw = document.createElement('div');
+      screw.className = 'screw';
+      screw.style.setProperty('--c', h.color);
+      hole.appendChild(screw);
+      hole.addEventListener('click', () => onClickHole(h.id));
+      boardEl.appendChild(hole);
+    });
+    renderSlots();
+  }
+
+  function renderSlots() {
+    slotsEl.innerHTML = '';
+    for (let i = 0; i < MAX_SLOTS; i++) {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      if (slots[i]) {
+        const mini = document.createElement('div');
+        mini.className = 'screw-mini';
+        mini.style.setProperty('--c', slots[i]);
+        slot.appendChild(mini);
+      }
+      slotsEl.appendChild(slot);
+    }
+  }
+
+  function onClickHole(id) {
+    if (gameOver) return;
+    const h = holes.find(x => x.id === id);
+    if (!h || h.removed) return;
+
+    h.removed = true;
+    slots.push(h.color);
+    playTone(520, 0.05, 'square', 0.02);
+    vibrate(15);
+
+    // 同色 3 个自动消除
+    const sameCount = slots.filter(c => c === h.color).length;
+    if (sameCount >= 3) {
+      let removed = 0;
+      slots = slots.filter(c => {
+        if (c === h.color && removed < 3) {
+          removed++;
+          return false;
+        }
+        return true;
+      });
+      playClear();
+      vibrate([20, 30, 20]);
+    } else {
+      playTone(300, 0.08, 'sine', 0.025);
+    }
+
+    render();
+    updateInfo();
+
+    // 胜利
+    if (holes.every(x => x.removed)) {
+      gameOver = true;
+      nextBtn.disabled = false;
+      messageEl.textContent = '通关！点“下一关”继续';
+      messageEl.className = 'message win';
+      return;
+    }
+
+    // 槽位满且没消除
+    if (slots.length >= MAX_SLOTS) {
+      gameOver = true;
+      messageEl.textContent = '槽位满了，点“重置本关”再试';
+      messageEl.className = 'message lose';
+    }
+  }
+
+  function updateInfo() {
+    levelEl.textContent = level;
+    remainingEl.textContent = holes.filter(h => !h.removed).length;
+  }
+
+  resetBtn.addEventListener('click', () => makeLevel(level));
+  nextBtn.addEventListener('click', () => {
+    level++;
+    makeLevel(level);
+  });
+
+  // 简单音效
+  let audioCtx = null;
+  function playTone(freq, duration, type = 'sine', volume = 0.03) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.value = volume;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (e) {}
+  }
+
+  function playClear() {
+    playTone(800, 0.1, 'triangle', 0.04);
+    setTimeout(() => playTone(1050, 0.1, 'triangle', 0.035), 80);
+  }
+
+  function vibrate(pattern) {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  }
+
+  makeLevel(level);
+</script>
+</body>
+</html>
