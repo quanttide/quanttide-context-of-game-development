@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>修不好 · 单指咬合版</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:none}
+body{margin:0;min-height:100vh;display:flex;justify-content:center;
+  background:radial-gradient(900px 500px at 50% -10%,#2b3550,#121724 62%);
+  color:#e8ecf5;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;user-select:none}
+#app{width:100%;max-width:430px;padding:14px 12px 18px;display:flex;flex-direction:column;gap:10px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:16px;margin:0;letter-spacing:1px}
+.pill{font-size:12px;background:#ffffff14;border:1px solid #ffffff22;padding:5px 10px;border-radius:999px}
+button{font:inherit;color:inherit;background:#ffffff14;border:1px solid #ffffff2e;border-radius:10px;
+  padding:6px 12px;cursor:pointer;font-size:13px}
+
+#stage{position:relative;height:min(50vh,400px);min-height:300px;border-radius:20px;overflow:hidden;
+  background:linear-gradient(160deg,#20304a,#16202f);box-shadow:inset 0 2px 14px #0008,0 10px 30px #0006}
+#part{position:absolute;left:50%;top:50%;width:84%;height:44%;transform:translate(-50%,-50%);
+  border-radius:22px;background:linear-gradient(150deg,#8b98ab,#5f6b7d);
+  box-shadow:inset 0 2px 0 #ffffff55,inset 0 -6px 12px #00000045,0 10px 24px #0007}
+
+.wrap{position:absolute;width:66px;height:66px;margin:-33px 0 0 -33px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center}
+/* 咬合环：绿=咬住了，红=滑了，灰=没碰 */
+.wrap::before{content:'';position:absolute;inset:0;border-radius:50%;
+  border:3px solid #ffffff2e;transition:border-color .12s,box-shadow .12s}
+.wrap.seated::before{border-color:#22c55e;box-shadow:0 0 16px #22c55e88}
+.wrap.slipping::before{border-color:#ef4444;box-shadow:0 0 18px #ef4444aa;animation:blink .16s}
+@keyframes blink{50%{opacity:.3}}
+.wrap.done{opacity:0;transform:scale(1.7) translateY(-40px);transition:all .45s}
+
+.screw{position:relative;width:48px;height:48px;border-radius:50%;cursor:grab;
+  background:
+    linear-gradient(#00000055,#00000055) center/4px 26px no-repeat,
+    linear-gradient(#00000055,#00000055) center/26px 4px no-repeat,
+    radial-gradient(circle at 34% 28%,#ffffffee,transparent 60%),
+    linear-gradient(160deg,#d6dfeb,#8d99ad);
+  box-shadow:0 4px 8px #000a,inset 0 -3px 6px #00000066}
+
+/* 进度：螺丝下面的环形刻度 */
+.ring{position:absolute;inset:-6px;border-radius:50%;
+  background:conic-gradient(#38bdf8 calc(var(--p,0)*1turn),transparent 0);
+  -webkit-mask:radial-gradient(circle,transparent 62%,#000 63%,#000 72%,transparent 73%);
+          mask:radial-gradient(circle,transparent 62%,#000 63%,#000 72%,transparent 73%)}
+
+.pop{position:absolute;font-size:13px;font-weight:700;color:#ef4444;pointer-events:none;
+  transform:translate(-50%,-120%);animation:rise .7s forwards}
+@keyframes rise{to{opacity:0;transform:translate(-50%,-220%)}}
+
+#msg{font-size:14px;text-align:center;min-height:20px;color:#cbd5e1;font-weight:600}
+#msg.bad{color:#f87171}
+#msg.good{color:#4ade80}
+
+/* 教学 */
+#tut{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;background:#00000066;backdrop-filter:blur(2px);z-index:5;transition:opacity .3s}
+#tut.hide{opacity:0;pointer-events:none}
+#tut .hand{width:78px;height:78px;border-radius:50%;position:relative}
+#tut .hand::before{content:'';position:absolute;inset:0;border-radius:50%;
+  border:3px dashed #38bdf8;animation:spin 1.6s linear infinite}
+#tut .hand::after{content:'👆';position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:26px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#tut p{margin:0;font-size:15px;color:#e2e8f0;text-align:center;line-height:1.6}
+
+#panel{background:#ffffff08;border:1px solid #ffffff14;border-radius:14px;padding:10px 12px;font-size:11px;color:#9aa6bd}
+#panel summary{cursor:pointer;color:#cbd5e1}
+#panel label{display:flex;align-items:center;gap:8px;margin-top:8px}
+#panel input{flex:1}
+#panel b{width:38px;text-align:right;color:#e2e8f0}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🔧 修不好</h1>
+    <span class="pill">已拆 <b id="done">0</b>/<b id="total">3</b></span>
+    <button id="reset">重来</button>
+  </header>
+  <div id="stage">
+    <div id="part"></div>
+    <div id="tut">
+      <div class="hand"></div>
+      <p>按住螺丝，<b>绕一圈</b><br><span style="font-size:12px;color:#94a3b8">别甩出去，别转太快</span></p>
+    </div>
+  </div>
+  <div id="msg">按住螺丝绕圈</div>
+  <details id="panel">
+    <summary>🎛 手感调参</summary>
+    <label>出界半径<input id="pOut" type="range" min="40" max="140" step="5" value="90"><b id="vOut">90</b></label>
+    <label>速度上限<input id="pSpd" type="range" min="0.1" max="0.9" step="0.05" value="0.4"><b id="vSpd">0.4</b></label>
+    <label>圈数<input id="pTurns" type="range" min="1" max="4" step="1" value="1"><b id="vTurns">1</b></label>
+  </details>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const stage = $('stage'), part = $('part'), msg = $('msg'), tut = $('tut');
+
+const TUNE = { out: 90, spd: .4, turns: 1 };
+const N = 3;
+let screws = [], active = null, learned = false;
+
+let ac;
+function beep(f, d = .05, g = .04) {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), v = ac.createGain();
+    o.type = 'square'; o.frequency.value = f;
+    v.gain.setValueAtTime(g, ac.currentTime);
+    v.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d);
+    o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+  } catch (e) {}
+}
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+function build() {
+  part.querySelectorAll('.wrap').forEach(e => e.remove());
+  screws = [];
+  for (let i = 0; i < N; i++) {
+    const w = document.createElement('div');
+    w.className = 'wrap';
+    w.style.left = (20 + i * 30) + '%';
+    w.style.top = '50%';
+    const r = document.createElement('div');
+    r.className = 'ring';
+    const s = document.createElement('div');
+    s.className = 'screw';
+    w.append(r, s);
+    part.appendChild(w);
+    screws.push({el: s, wrap: w, ring: r, turn: 0, angle: 0, done: false});
+  }
+  $('done').textContent = 0;
+  say('按住螺丝绕圈');
+  if (!learned) tut.classList.remove('hide');
+}
+
+function say(t, cls = '') { msg.textContent = t; msg.className = cls; }
+
+/* ---------- 单指咬合 ---------- */
+stage.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.screw');
+  if (!el) return;
+  const s = screws.find(x => x.el === el && !x.done);
+  if (!s) return;
+  const r = el.getBoundingClientRect();
+  active = {
+    s, cx: r.left + r.width / 2, cy: r.top + r.height / 2,
+    last: Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2))
+  };
+  s.wrap.classList.add('seated');
+  e.preventDefault();
+}, {passive: false});
+
+window.addEventListener('pointermove', e => {
+  if (!active) return;
+  const {s, cx, cy} = active;
+  const dx = e.clientX - cx, dy = e.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+
+  // 甩出螺丝刀 → 滑丝
+  if (dist > TUNE.out) return slip('甩出去了');
+
+  const a = Math.atan2(dy, dx);
+  let d = a - active.last;
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  active.last = a;
+  if (Math.abs(d) < .004) return;
+
+  // 转太快 → 滑丝
+  if (Math.abs(d) > TUNE.spd) return slip('转太快');
+
+  s.turn += d;                        // 反向会往回拧
+  s.angle += d;
+  s.wrap.style.setProperty('--p', Math.min(1, Math.abs(s.turn) / (Math.PI * 2 * TUNE.turns)));
+  s.el.style.transform = `rotate(${s.angle}rad)`;
+
+  if (!learned && Math.abs(s.turn) > Math.PI * 2) { learned = true; tut.classList.add('hide'); }
+
+  if (Math.abs(s.turn) >= Math.PI * 2 * TUNE.turns) finish(s);
+});
+
+const end = () => {
+  if (active) active.s.wrap.classList.remove('seated');
+  active = null;
+};
+window.addEventListener('pointerup', end);
+window.addEventListener('pointercancel', end);
+
+function slip(why) {
+  if (!active) return;
+  const s = active.s;
+  s.turn *= .7;
+  s.wrap.classList.add('slipping');
+  s.wrap.style.setProperty('--p', Math.min(1, Math.abs(s.turn) / (Math.PI * 2 * TUNE.turns)));
+  setTimeout(() => s.wrap.classList.remove('slipping'), 200);
+
+  const p = document.createElement('div');
+  p.className = 'pop';
+  p.textContent = '滑丝';
+  p.style.left = s.wrap.style.left;
+  p.style.top = s.wrap.style.top;
+  part.appendChild(p);
+  setTimeout(() => p.remove(), 700);
+
+  stage.animate(
+    [{transform:'translate(0)'},{transform:'translate(-5px,0)'},{transform:'translate(5px,0)'},{transform:'translate(0)'}],
+    {duration:180});
+  beep(130, .16, .07); buzz(40);
+  say(why + '，慢一点', 'bad');
+}
+
+function finish(s) {
+  s.done = true;
+  s.wrap.classList.remove('seated');
+  s.wrap.classList.add('done');
+  $('done').textContent = screws.filter(x => x.done).length;
+  beep(880, .1, .06); setTimeout(() => beep(1320, .14, .05), 90);
+  buzz(20);
+  if (screws.every(x => x.done)) {
+    say('✅ 修好了', 'good');
+    setTimeout(build, 1500);
+  } else {
+    say('✓ 下一颗', 'good');
+  }
+}
+
+/* ---------- 调参 ---------- */
+const bind = (id, key, out) => {
+  const el = $(id);
+  el.addEventListener('input', () => { TUNE[key] = +el.value; $(out).textContent = el.value; });
+};
+bind('pOut', 'out', 'vOut');
+bind('pSpd', 'spd', 'vSpd');
+bind('pTurns', 'turns', 'vTurns');
+
+$('reset').onclick = build;
+tut.addEventListener('pointerdown', () => tut.classList.add('hide'));
+
+build();
+</script>
+</body>
+</html>
