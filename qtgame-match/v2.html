@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>螺丝消消乐</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;display:flex;justify-content:center;
+  background:radial-gradient(900px 500px at 50% -10%,#2b3550,#121724 62%);
+  color:#e8ecf5;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  user-select:none}
+#app{width:100%;max-width:430px;padding:14px 12px 22px;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:17px;margin:0;letter-spacing:1px}
+.pill{font-size:12px;background:#ffffff14;border:1px solid #ffffff22;padding:5px 10px;border-radius:999px}
+button{font:inherit;color:inherit;background:#ffffff14;border:1px solid #ffffff2e;border-radius:10px;
+  padding:6px 12px;cursor:pointer;font-size:13px}
+button:active{transform:translateY(1px)}
+
+#stage{position:relative;height:min(52vh,430px);min-height:320px;border-radius:20px;overflow:hidden;
+  background:linear-gradient(160deg,#efe4d2,#e2d3ba);box-shadow:inset 0 2px 12px #0002,0 10px 30px #0005}
+#boards{position:absolute;inset:0}
+
+.board{position:absolute;border-radius:14px;
+  background:linear-gradient(150deg,#dcb586,#c99a63);
+  box-shadow:0 6px 14px #00000038,inset 0 1px 0 #ffffff66;
+  transition:transform .75s cubic-bezier(.4,0,.8,.4),opacity .75s}
+.board.fall{transform:translateY(120px) rotate(7deg);opacity:0}
+
+.screw{position:absolute;width:27px;height:27px;margin:0;transform:translate(-50%,-50%);
+  border-radius:50%;border:0;padding:0;cursor:pointer;
+  background:
+    linear-gradient(#00000045,#00000045) center/2px 11px no-repeat,
+    linear-gradient(#00000045,#00000045) center/11px 2px no-repeat,
+    radial-gradient(circle at 34% 28%,#ffffffcc,transparent 62%),
+    var(--c);
+  box-shadow:0 2px 4px #00000055,inset 0 -2px 3px #00000033;
+  transition:transform .12s,filter .2s}
+.screw:active{transform:translate(-50%,-50%) scale(.86)}
+.screw.blocked{filter:grayscale(.75) brightness(.62);cursor:default}
+
+.fly{position:fixed;width:27px;height:27px;border-radius:50%;z-index:99;pointer-events:none;
+  transition:transform .32s cubic-bezier(.3,.7,.4,1),opacity .32s;
+  background:radial-gradient(circle at 34% 28%,#ffffffcc,transparent 62%),var(--c);
+  box-shadow:0 3px 8px #0006}
+
+#tray{display:flex;justify-content:center;gap:7px}
+.box{width:62px;height:58px;border-radius:12px;border:2px dashed #ffffff33;
+  background:#ffffff0d;display:flex;align-items:center;justify-content:center;gap:4px;
+  transition:transform .18s,border-color .18s}
+.box.filled{border-style:solid;border-color:#ffffff55}
+.box.pop{animation:pop .32s}
+@keyframes pop{50%{transform:scale(1.18)}}
+.slot{width:15px;height:15px;border-radius:50%;background:#ffffff1c}
+#hint{font-size:12px;color:#9aa6bd;text-align:center;min-height:16px}
+
+#overlay{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;
+  opacity:0;pointer-events:none;transition:opacity .25s}
+#overlay.show{opacity:1;pointer-events:auto}
+.card{background:#1e2740;border:1px solid #ffffff22;border-radius:18px;padding:26px 30px;text-align:center;
+  box-shadow:0 20px 60px #000c}
+.card h2{margin:0 0 8px;font-size:22px}
+.card p{margin:0 0 18px;color:#9aa6bd;font-size:13px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🔩 螺丝消消乐</h1>
+    <span class="pill">关卡 <b id="lv">1</b></span>
+    <span class="pill">剩余 <b id="left">0</b></span>
+    <button id="reset">重开</button>
+  </header>
+  <div id="stage"><div id="boards"></div></div>
+  <div id="tray"></div>
+  <div id="hint">点击露出的螺丝，放进同色收纳盒</div>
+</div>
+
+<div id="overlay">
+  <div class="card">
+    <h2 id="ovTitle"></h2>
+    <p id="ovText"></p>
+    <button id="ovBtn">再来一局</button>
+  </div>
+</div>
+
+<script>
+const PAL = ['#ef4444','#3b82f6','#f59e0b','#22c55e','#a855f7'];
+const BOX_N = 5, CAP = 3, STAGE_W = 430, STAGE_H = 430, GAP = 56, MARGIN = 26, SCREW = 27;
+
+const stageEl = document.getElementById('boards');
+const trayEl  = document.getElementById('tray');
+const lvEl    = document.getElementById('lv');
+const leftEl  = document.getElementById('left');
+const hintEl  = document.getElementById('hint');
+const overlay = document.getElementById('overlay');
+
+let level = 1, boards = [], screws = [], boxes = [], busy = false, over = false;
+
+/* ---------- 音效 ---------- */
+let ac;
+function beep(f, d = .07, g = .05) {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), v = ac.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    v.gain.setValueAtTime(g, ac.currentTime);
+    v.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d);
+    o.connect(v).connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + d);
+  } catch (e) {}
+}
+
+/* ---------- 关卡生成 ---------- */
+const overlap = (a, b, m) =>
+  !(a.x + a.w + m < b.x || b.x + b.w + m < a.x || a.y + a.h + m < b.y || b.y + b.h + m < a.y);
+
+function genLevel() {
+  boards = []; screws = []; boxes = Array.from({length: BOX_N}, () => ({color: null, count: 0}));
+  over = false; busy = false;
+
+  const layers = level < 3 ? 3 : 4;
+  const holes = [];
+
+  for (let z = 0; z < layers; z++) {
+    const n = z === 0 ? 2 : (Math.random() < .45 ? 2 : 1);
+    const placed = [];
+    for (let i = 0; i < n; i++) {
+      const w = .44 + Math.random() * .2, h = .3 + Math.random() * .14;
+      for (let t = 0; t < 30; t++) {
+        const r = {x: Math.random() * (1 - w), y: Math.random() * (1 - h), w, h};
+        if (!placed.some(p => overlap(p, r, .04))) { placed.push(r); break; }
+      }
+    }
+    placed.forEach(r => {
+      const b = {...r, z, alive: true, screws: [], el: null};
+      boards.push(b);
+      const uw = r.w * STAGE_W - 2 * MARGIN, uh = r.h * STAGE_H - 2 * MARGIN;
+      const cols = Math.max(2, Math.floor(uw / GAP) + 1);
+      const rows = Math.max(2, Math.floor(uh / GAP) + 1);
+      const cells = [];
+      for (let c = 0; c < cols; c++)
+        for (let rw = 0; rw < rows; rw++)
+          if (Math.random() < .68) cells.push([c, rw]);
+      while (cells.length < 4)
+        cells.push([Math.floor(Math.random() * cols), Math.floor(Math.random() * rows)]);
+      cells.forEach(([c, rw]) => {
+        holes.push({
+          board: b,
+          bx: (MARGIN + c * GAP) / (r.w * STAGE_W),
+          by: (MARGIN + rw * GAP) / (r.h * STAGE_H)
+        });
+      });
+    });
+  }
+
+  // 颜色均衡分配
+  const colors = holes.map((_, i) => PAL[i % PAL.length]);
+  for (let i = colors.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [colors[i], colors[j]] = [colors[j], colors[i]];
+  }
+  holes.forEach((h, i) => {
+    const s = {...h, color: colors[i], removed: false, el: null};
+    screws.push(s); h.board.screws.push(s);
+  });
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  stageEl.innerHTML = '';
+  boards.slice().sort((a, b) => a.z - b.z).forEach(b => {
+    const el = document.createElement('div');
+    el.className = 'board';
+    el.style.left = b.x * 100 + '%';
+    el.style.top  = b.y * 100 + '%';
+    el.style.width  = b.w * 100 + '%';
+    el.style.height = b.h * 100 + '%';
+    el.style.zIndex = 10 + b.z * 10;
+    el.style.pointerEvents = 'none';
+    b.el = el;
+    b.screws.forEach(s => {
+      const se = document.createElement('button');
+      se.className = 'screw';
+      se.style.left = s.bx * 100 + '%';
+      se.style.top  = s.by * 100 + '%';
+      se.style.setProperty('--c', s.color);
+      se.addEventListener('click', () => pick(s));
+      s.el = se; el.appendChild(se);
+    });
+    stageEl.appendChild(el);
+  });
+  renderTray();
+  updateBlocking();
+  updateHUD();
+}
+
+function renderTray(popIdx = -1) {
+  trayEl.innerHTML = '';
+  boxes.forEach((b, i) => {
+    const d = document.createElement('div');
+    d.className = 'box' + (b.color ? ' filled' : '');
+    if (i === popIdx) d.classList.add('pop');
+    for (let k = 0; k < CAP; k++) {
+      const sp = document.createElement('span');
+      sp.className = 'slot';
+      if (k < b.count) sp.style.background = b.color;
+      d.appendChild(sp);
+    }
+    trayEl.appendChild(d);
+  });
+}
+
+function updateHUD() {
+  lvEl.textContent = level;
+  leftEl.textContent = screws.filter(s => !s.removed).length;
+}
+
+/* ---------- 遮挡判定 ---------- */
+const contains = (b, x, y) =>
+  x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+
+function isBlocked(s) {
+  const px = s.board.x + s.bx * s.board.w;
+  const py = s.board.y + s.by * s.board.h;
+  return boards.some(b => b.alive && b.z > s.board.z && contains(b, px, py));
+}
+
+function updateBlocking() {
+  screws.forEach(s => {
+    if (s.removed) return;
+    const bl = isBlocked(s);
+    s.el.classList.toggle('blocked', bl);
+    s.el.style.pointerEvents = bl ? 'none' : 'auto';
+  });
+}
+
+/* ---------- 交互 ---------- */
+function pick(s) {
+  if (busy || over || s.removed) return;
+  busy = true;
+  beep(520, .06);
+
+  const from = s.el.getBoundingClientRect();
+  s.removed = true;
+  s.el.remove();
+
+  let idx = boxes.findIndex(b => b.color === s.color && b.count < CAP);
+  if (idx < 0) idx = boxes.findIndex(b => !b.color);
+  if (idx < 0) { lose(); return; }
+
+  const box = boxes[idx];
+  box.color = s.color; box.count++;
+
+  const target = trayEl.children[idx].getBoundingClientRect();
+  const fly = document.createElement('div');
+  fly.className = 'fly';
+  fly.style.setProperty('--c', s.color);
+  fly.style.left = from.left + 'px';
+  fly.style.top  = from.top + 'px';
+  document.body.appendChild(fly);
+
+  requestAnimationFrame(() => {
+    fly.style.transform =
+      `translate(${target.left + target.width / 2 - from.left - SCREW / 2}px,` +
+      `${target.top + target.height / 2 - from.top - SCREW / 2}px) scale(.9)`;
+  });
+
+  setTimeout(() => {
+    fly.remove();
+    let pop = -1;
+    if (box.count === CAP) {       // 消除
+      pop = idx;
+      boxes[idx] = {color: null, count: 0};
+      beep(880, .12, .07);
+      setTimeout(() => beep(1180, .12, .06), 90);
+    }
+    renderTray(pop);
+    updateHUD();
+
+    // 木板拆空 → 掉落
+    const b = s.board;
+    if (b.alive && b.screws.every(x => x.removed)) {
+      b.alive = false;
+      b.el.classList.add('fall');
+      beep(180, .25, .05);
+      setTimeout(() => { b.el.remove(); updateBlocking(); }, 760);
+    }
+    updateBlocking();
+
+    if (screws.every(x => x.removed)) win();
+    else busy = false;
+  }, 330);
+}
+
+function win() {
+  over = true;
+  setTimeout(() => {
+    beep(660, .12, .06);
+    setTimeout(() => beep(990, .16, .07), 120);
+    show('🎉 过关！', `第 ${level} 关完成，木板全部拆除`, '下一关', () => { level++; genLevel(); render(); });
+  }, 500);
+}
+
+function lose() {
+  over = true;
+  beep(200, .3, .07);
+  show('😖 卡住了', '收纳盒满了，没有位置放这颗螺丝', '重试本关', () => { genLevel(); render(); });
+}
+
+function show(t, x, btn, fn) {
+  document.getElementById('ovTitle').textContent = t;
+  document.getElementById('ovText').textContent = x;
+  const b = document.getElementById('ovBtn');
+  b.textContent = btn;
+  b.onclick = () => { overlay.classList.remove('show'); fn(); };
+  overlay.classList.add('show');
+}
+
+document.getElementById('reset').onclick = () => { genLevel(); render(); };
+
+/* ---------- 启动 ---------- */
+genLevel();
+render();
+setTimeout(() => hintEl.textContent = '拆空一块木板，它就会掉落', 4000);
+</script>
+</body>
+</html>
