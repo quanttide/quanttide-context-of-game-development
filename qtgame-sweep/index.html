@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>扫雷</title>
+<style>
+  body {
+    background: #2c3e50;
+    color: #ecf0f1;
+    font-family: "Microsoft YaHei", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0;
+    padding-top: 20px;
+    user-select: none;
+  }
+  h1 { margin: 10px 0; }
+  .toolbar { margin: 10px; display: flex; gap: 10px; align-items: center; }
+  select, button {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+    cursor: pointer;
+    background: #34495e;
+    color: #ecf0f1;
+  }
+  button:hover { background: #3d556d; }
+  .status {
+    display: flex;
+    gap: 30px;
+    margin: 10px;
+    font-size: 20px;
+    font-weight: bold;
+  }
+  .status .mine { color: #e74c3c; }
+  .status .time { color: #f1c40f; }
+  #board {
+    display: grid;
+    gap: 2px;
+    background: #7f8c8d;
+    padding: 4px;
+    border-radius: 6px;
+    margin-top: 10px;
+  }
+  .cell {
+    width: 32px;
+    height: 32px;
+    background: #95a5a6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 3px;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,.2);
+  }
+  .cell:hover { background: #b0bec5; }
+  .cell.open {
+    background: #ecf0f1;
+    box-shadow: none;
+    cursor: default;
+    color: #2c3e50;
+  }
+  .cell.flag { color: #e74c3c; }
+  .cell.boom { background: #e74c3c; }
+  .c1{color:#2980b9}.c2{color:#27ae60}.c3{color:#e74c3c}
+  .c4{color:#8e44ad}.c5{color:#c0392b}.c6{color:#16a085}
+  .c7{color:#34495e}.c8{color:#7f8c8d}
+  #msg { margin-top: 15px; font-size: 18px; height: 24px; }
+</style>
+</head>
+<body>
+<h1>💣 扫雷</h1>
+<div class="toolbar">
+  <label>难度
+    <select id="level">
+      <option value="9,9,10">初级 9×9</option>
+      <option value="16,16,40" selected>中级 16×16</option>
+      <option value="30,16,99">高级 30×16</option>
+    </select>
+  </label>
+  <button onclick="newGame()">重新开始</button>
+</div>
+<div class="status">
+  <span class="mine">🚩 剩余雷数: <span id="mines">0</span></span>
+  <span class="time">⏱ 时间: <span id="timer">0</span>s</span>
+</div>
+<div id="board"></div>
+<div id="msg"></div>
+
+<script>
+let rows, cols, mineCount, board, opened, flagged, gameOver, started, timer, time, flags;
+
+function newGame() {
+  [cols, rows, mineCount] = document.getElementById('level').value.split(',').map(Number);
+  board = []; opened = []; flagged = [];
+  for (let r = 0; r < rows; r++) {
+    board.push(Array(cols).fill(0));
+    opened.push(Array(cols).fill(false));
+    flagged.push(Array(cols).fill(false));
+  }
+  gameOver = false; started = false; time = 0; flags = 0;
+  clearInterval(timer);
+  document.getElementById('timer').textContent = 0;
+  document.getElementById('mines').textContent = mineCount;
+  document.getElementById('msg').textContent = '';
+  render();
+}
+
+function neighbors(r, c) {
+  const list = [];
+  for (let dr = -1; dr <= 1; dr++)
+    for (let dc = -1; dc <= 1; dc++)
+      if ((dr || dc) && r+dr >= 0 && r+dr < rows && c+dc >= 0 && c+dc < cols)
+        list.push([r+dr, c+dc]);
+  return list;
+}
+
+function placeMines(safeR, safeC) {
+  let placed = 0;
+  while (placed < mineCount) {
+    const r = Math.floor(Math.random()*rows), c = Math.floor(Math.random()*cols);
+    if (board[r][c] === 9 || (r === safeR && c === safeC)) continue;
+    board[r][c] = 9;
+    neighbors(r, c).forEach(([nr, nc]) => { if (board[nr][nc] !== 9) board[nr][nc]++; });
+    placed++;
+  }
+}
+
+function render() {
+  const el = document.getElementById('board');
+  el.style.gridTemplateColumns = `repeat(${cols}, 32px)`;
+  el.innerHTML = '';
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d = document.createElement('div');
+      d.className = 'cell';
+      if (opened[r][c]) {
+        d.classList.add('open');
+        if (board[r][c] === 9) d.textContent = '💣';
+        else if (board[r][c] > 0) {
+          d.textContent = board[r][c];
+          d.classList.add('c' + board[r][c]);
+        }
+      } else if (flagged[r][c]) {
+        d.classList.add('flag');
+        d.textContent = '🚩';
+      }
+      d.oncontextmenu = e => { e.preventDefault(); flag(r, c); };
+      d.onclick = () => click(r, c);
+      el.appendChild(d);
+    }
+  }
+}
+
+function click(r, c) {
+  if (gameOver || flagged[r][c] || opened[r][c]) return;
+  if (!started) {
+    started = true;
+    placeMines(r, c);
+    timer = setInterval(() => {
+      time++;
+      document.getElementById('timer').textContent = time;
+    }, 1000);
+  }
+  if (board[r][c] === 9) return lose(r, c);
+  open(r, c);
+  render();
+  checkWin();
+}
+
+function open(r, c) {
+  if (r < 0 || r >= rows || c < 0 || c >= cols || opened[r][c] || flagged[r][c]) return;
+  opened[r][c] = true;
+  if (board[r][c] === 0) neighbors(r, c).forEach(([nr, nc]) => open(nr, nc));
+}
+
+function flag(r, c) {
+  if (gameOver || opened[r][c]) return;
+  flagged[r][c] = !flagged[r][c];
+  flags += flagged[r][c] ? 1 : -1;
+  document.getElementById('mines').textContent = mineCount - flags;
+  render();
+}
+
+function checkWin() {
+  let count = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (opened[r][c]) count++;
+  if (count === rows*cols - mineCount) {
+    gameOver = true;
+    clearInterval(timer);
+    document.getElementById('msg').textContent = `🎉 胜利！用时 ${time} 秒`;
+  }
+}
+
+function lose(br, bc) {
+  gameOver = true;
+  clearInterval(timer);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
+    if (board[r][c] === 9) opened[r][c] = true;
+  render();
+  document.querySelectorAll('.cell')[br*cols + bc].classList.add('boom');
+  document.getElementById('msg').textContent = '💥 踩雷了！点击「重新开始」再来一局';
+}
+
+document.getElementById('level').onchange = newGame;
+newGame();
+</script>
+</body>
+</html>
